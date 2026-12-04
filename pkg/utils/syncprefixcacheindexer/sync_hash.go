@@ -18,6 +18,7 @@ package syncprefixcacheindexer
 
 import (
 	"encoding/binary"
+	"encoding/json"
 	"fmt"
 	"math/rand"
 	"sort"
@@ -413,6 +414,14 @@ func (s *SyncPrefixHashTable) ProcessBlockStored(event BlockStored) error {
 		// Compute AIBrix hash
 		blockTokens := s.getBlockTokens(event, i)
 		aibrixHash := s.computeHash(parentAibrixHash, blockTokens)
+		if extra := blockExtraKeys(event, i); extra != nil {
+			// The gateway hashes a request's tokens only, so a block the engine
+			// keyed by an image, a cache_salt or prompt embeds must not be found
+			// by tokens alone: a request with another image renders to the same
+			// placeholder tokens but cannot reuse this block. The blocks that
+			// chain from it differ too.
+			aibrixHash = s.computeExtraKeysHash(aibrixHash, extra)
+		}
 		parentAibrixHash = aibrixHash
 
 		// Store mapping
@@ -787,6 +796,42 @@ func (s *SyncPrefixHashTable) computeHash(parentHash uint64, blockTokens []byte)
 	binary.LittleEndian.PutUint64(parentHashBytes[:], parentHash)
 	_, _ = digest.Write(parentHashBytes[:])
 	_, _ = digest.Write(blockTokens)
+	return digest.Sum64()
+}
+
+// blockExtraKeys returns the encoded extra keys of block i that make it a
+// different cache entry from its tokens alone, or nil when there are none.
+// The adapter name is dropped: the index already keeps adapter blocks under
+// their own context (see LoraIDFromName), and adapter requests hash tokens only.
+func blockExtraKeys(event BlockStored, i int) []byte {
+	if i >= len(event.ExtraKeys) || len(event.ExtraKeys[i]) == 0 {
+		return nil
+	}
+	keys := make([]interface{}, 0, len(event.ExtraKeys[i]))
+	for _, key := range event.ExtraKeys[i] {
+		if name, ok := key.(string); ok && event.LoraName != "" && name == event.LoraName {
+			continue
+		}
+		keys = append(keys, key)
+	}
+	if len(keys) == 0 {
+		return nil
+	}
+	encoded, err := json.Marshal(keys)
+	if err != nil {
+		encoded = []byte(fmt.Sprintf("%#v", keys))
+	}
+	return encoded
+}
+
+// computeExtraKeysHash mixes a block's encoded extra keys into its token hash.
+func (s *SyncPrefixHashTable) computeExtraKeysHash(tokenHash uint64, extra []byte) uint64 {
+	digest := xxhash.NewWithSeed(s.seed)
+	var hashBytes [8]byte
+	binary.LittleEndian.PutUint64(hashBytes[:], tokenHash)
+	_, _ = digest.Write(hashBytes[:])
+	_, _ = digest.Write([]byte("extra_keys"))
+	_, _ = digest.Write(extra)
 	return digest.Sum64()
 }
 

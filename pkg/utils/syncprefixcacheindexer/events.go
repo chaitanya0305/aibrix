@@ -43,6 +43,12 @@ type BlockStored struct {
 	// GroupIdx is the KV-cache group for hybrid-attention models (-1 when
 	// unspecified). The index tracks each group separately.
 	GroupIdx int64
+	// ExtraKeys holds vLLM's per-block extra hash keys (nil per block when
+	// absent): multimodal item identifiers, the request's cache_salt on the
+	// first block, prompt-embeds digests and the LoRA name. The engine folds
+	// them into the block hash, so blocks that share tokens but not extra keys
+	// are different cache entries.
+	ExtraKeys [][]interface{}
 
 	// Source pod that stored these blocks
 	SourcePod string

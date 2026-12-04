@@ -100,6 +100,7 @@ func (h *eventHandler) handleBlockStored(ctx context.Context, event *kvcache.Blo
 		Medium:          medium,
 		LoraName:        loraName,
 		GroupIdx:        groupIdx,
+		ExtraKeys:       event.ExtraKeys,
 	}
 
 	// Process event

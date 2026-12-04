@@ -95,6 +95,9 @@ type BlockStoredEvent struct {
 	// GroupIdx is the KV-cache group for hybrid-attention models (-1 when
 	// unspecified). The index tracks each group separately.
 	GroupIdx int64
+	// ExtraKeys are vLLM's per-block extra hash keys (multimodal items,
+	// cache_salt, prompt embeds, LoRA name); nil when the publisher omits them.
+	ExtraKeys [][]interface{}
 }
 
 type BlockRemovedEvent struct {
